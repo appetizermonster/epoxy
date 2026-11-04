@@ -115,6 +115,20 @@ class AsyncEpoxyDiffer {
   @AnyThread
   @SuppressWarnings("WeakerAccess")
   public void submitList(@Nullable final List<? extends EpoxyModel<?>> newList) {
+    submitList(newList, false);
+  }
+
+  /**
+   * Same as {@link #submitList(List)}, but if {@code replaceAll} is true and both lists are non
+   * empty, every previous item is replaced by the new items without diffing. See
+   * {@link EpoxyController#replaceAllInsteadOfDiffing()}.
+   */
+  @AnyThread
+  @SuppressWarnings("WeakerAccess")
+  public void submitList(
+      @Nullable final List<? extends EpoxyModel<?>> newList,
+      final boolean replaceAll
+  ) {
     final int runGeneration;
     @Nullable final List<? extends EpoxyModel<?>> previousList;
 
@@ -144,6 +158,11 @@ class AsyncEpoxyDiffer {
     if (previousList == null || previousList.isEmpty()) {
       // fast simple first insert
       onRunCompleted(runGeneration, newList, DiffResult.inserted(newList));
+      return;
+    }
+
+    if (replaceAll) {
+      onRunCompleted(runGeneration, newList, DiffResult.replaced(previousList, newList));
       return;
     }
 

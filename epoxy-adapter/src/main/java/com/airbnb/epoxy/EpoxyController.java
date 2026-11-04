@@ -83,6 +83,12 @@ public abstract class EpoxyController implements ModelCollector, StickyHeaderCal
    */
   private volatile Thread threadBuildingModels = null;
   /**
+   * Set by {@link #replaceAllInsteadOfDiffing()} during the current build. Only the thread
+   * building models reads and writes it, and it is reset at the start of every build so it never
+   * leaks into the next one.
+   */
+  private boolean replaceAllInCurrentBuild;
+  /**
    * Used to know that we should build models synchronously the first time.
    * <p>
    * Volatile because -> written from the build models thread, read from the main thread.
@@ -268,6 +274,7 @@ public abstract class EpoxyController implements ModelCollector, StickyHeaderCal
       helper.resetAutoModels();
 
       modelsBeingBuilt = new ControllerModelList(getExpectedModelCount());
+      replaceAllInCurrentBuild = false;
 
       timer.start("Models built");
 
@@ -296,7 +303,8 @@ public abstract class EpoxyController implements ModelCollector, StickyHeaderCal
       modelsBeingBuilt.freeze();
 
       timer.start("Models diffed");
-      adapter.setModels(modelsBeingBuilt);
+      adapter.setModels(modelsBeingBuilt, replaceAllInCurrentBuild);
+      replaceAllInCurrentBuild = false;
       // This timing is only right if diffing and model building are on the same thread
       timer.stop();
 
@@ -445,6 +453,21 @@ public abstract class EpoxyController implements ModelCollector, StickyHeaderCal
   protected int getModelCountBuiltSoFar() {
     assertIsBuildingModels();
     return modelsBeingBuilt.size();
+  }
+
+  /**
+   * Call from {@link #buildModels()} when the models of this build should replace every current
+   * item instead of being diffed against them, for example after the list was sorted in a different
+   * order. Every current item is removed and every new item is inserted, so the change animates
+   * like content appearing for the first time, and the full differ is skipped. DiffUtil's cost
+   * grows with the square of the number of changed items, so re-sorting tens of thousands of
+   * items took seconds and produced thousands of move animations.
+   * <p>
+   * This only applies to the models built in the current call to {@link #buildModels()}.
+   */
+  public void replaceAllInsteadOfDiffing() {
+    assertIsBuildingModels();
+    replaceAllInCurrentBuild = true;
   }
 
   private void assertIsBuildingModels() {

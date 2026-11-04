@@ -54,6 +54,14 @@ public final class EpoxyControllerAdapter extends BaseEpoxyAdapter implements Re
 
   /** This is set from whatever thread model building happened on, so must be thread safe. */
   void setModels(@NonNull ControllerModelList models) {
+    setModels(models, false);
+  }
+
+  /**
+   * @param replaceAll True to replace every current item with the new models instead of diffing.
+   *                   See {@link EpoxyController#replaceAllInsteadOfDiffing()}.
+   */
+  void setModels(@NonNull ControllerModelList models, boolean replaceAll) {
     // If debug model validations are on then we should help detect the error case where models
     // were incorrectly mutated once they were added. That check is also done before and after
     // bind, but there is no other check after that to see if a model is incorrectly
@@ -74,7 +82,7 @@ public final class EpoxyControllerAdapter extends BaseEpoxyAdapter implements Re
       }
     }
 
-    differ.submitList(models);
+    differ.submitList(models, replaceAll);
   }
 
   /**

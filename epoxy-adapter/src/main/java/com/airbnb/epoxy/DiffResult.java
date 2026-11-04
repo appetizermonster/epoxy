@@ -20,15 +20,16 @@ public class DiffResult {
   /**
    * If this is non null it means the full differ ran and the result is contained
    * in this object. If it is null, it means that either the old list or the new list was empty, or
-   * the two lists shared no ids ({@link #replacedAll}), so we can simply add all, clear all, or
+   * every item was replaced ({@link #replacedAll}), so we can simply add all, clear all, or
    * replace all items and skipped running the full diffing.
    */
   @Nullable final DiffUtil.DiffResult differResult;
 
   /**
-   * True if both lists are non empty but share no ids, so every previous item is removed and every
-   * new item is inserted. A separate flag is needed because {@link #noOp} also has two non empty
-   * lists and no differ result.
+   * True if both lists are non empty and every previous item is removed and every new item is
+   * inserted, either because the lists shared no ids or because the controller asked for it with
+   * {@link EpoxyController#replaceAllInsteadOfDiffing()}. A separate flag is needed because
+   * {@link #noOp} also has two non empty lists and no differ result.
    */
   final boolean replacedAll;
 
@@ -53,8 +54,8 @@ public class DiffResult {
   }
 
   /**
-   * The previous and new models are both non empty but share no ids, so the full differ was skipped
-   * and every previous item is replaced by the new items.
+   * The previous and new models are both non empty, and every previous item is replaced by the new
+   * items without running the full differ: the lists share no ids, or the controller asked for it.
    */
   static DiffResult replaced(
       @NonNull List<? extends EpoxyModel<?>> previousModels,
