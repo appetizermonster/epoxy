@@ -19,29 +19,48 @@ public class DiffResult {
 
   /**
    * If this is non null it means the full differ ran and the result is contained
-   * in this object. If it is null, it means that either the old list or the new list was empty, so
-   * we can simply add all or clear all items and skipped running the full diffing.
+   * in this object. If it is null, it means that either the old list or the new list was empty, or
+   * the two lists shared no ids ({@link #replacedAll}), so we can simply add all, clear all, or
+   * replace all items and skipped running the full diffing.
    */
   @Nullable final DiffUtil.DiffResult differResult;
+
+  /**
+   * True if both lists are non empty but share no ids, so every previous item is removed and every
+   * new item is inserted. A separate flag is needed because {@link #noOp} also has two non empty
+   * lists and no differ result.
+   */
+  final boolean replacedAll;
 
   /** No changes were made to the models. */
   static DiffResult noOp(@Nullable List<? extends EpoxyModel<?>> models) {
     if (models == null) {
       models = Collections.emptyList();
     }
-    return new DiffResult(models, models, null);
+    return new DiffResult(models, models, null, false);
   }
 
   /** The previous list was empty and the given non empty list was inserted. */
   static DiffResult inserted(@NonNull List<? extends EpoxyModel<?>> newModels) {
     //noinspection unchecked
-    return new DiffResult(Collections.EMPTY_LIST, newModels, null);
+    return new DiffResult(Collections.EMPTY_LIST, newModels, null, false);
   }
 
   /** The previous list was non empty and the new list is empty. */
   static DiffResult clear(@NonNull List<? extends EpoxyModel<?>> previousModels) {
     //noinspection unchecked
-    return new DiffResult(previousModels, Collections.EMPTY_LIST, null);
+    return new DiffResult(previousModels, Collections.EMPTY_LIST, null, false);
+  }
+
+  /**
+   * The previous and new models are both non empty but share no ids, so the full differ was skipped
+   * and every previous item is replaced by the new items.
+   */
+  static DiffResult replaced(
+      @NonNull List<? extends EpoxyModel<?>> previousModels,
+      @NonNull List<? extends EpoxyModel<?>> newModels
+  ) {
+    return new DiffResult(previousModels, newModels, null, true);
   }
 
   /**
@@ -53,17 +72,19 @@ public class DiffResult {
       @NonNull List<? extends EpoxyModel<?>> newModels,
       @NonNull DiffUtil.DiffResult differResult
   ) {
-    return new DiffResult(previousModels, newModels, differResult);
+    return new DiffResult(previousModels, newModels, differResult, false);
   }
 
   private DiffResult(
       @NonNull List<? extends EpoxyModel<?>> previousModels,
       @NonNull List<? extends EpoxyModel<?>> newModels,
-      @Nullable DiffUtil.DiffResult differResult
+      @Nullable DiffUtil.DiffResult differResult,
+      boolean replacedAll
   ) {
     this.previousModels = previousModels;
     this.newModels = newModels;
     this.differResult = differResult;
+    this.replacedAll = replacedAll;
   }
 
   public void dispatchTo(Adapter adapter) {
@@ -73,6 +94,9 @@ public class DiffResult {
   public void dispatchTo(ListUpdateCallback callback) {
     if (differResult != null) {
       differResult.dispatchUpdatesTo(callback);
+    } else if (replacedAll) {
+      callback.onRemoved(0, previousModels.size());
+      callback.onInserted(0, newModels.size());
     } else if (newModels.isEmpty() && !previousModels.isEmpty()) {
       callback.onRemoved(0, previousModels.size());
     } else if (!newModels.isEmpty() && previousModels.isEmpty()) {

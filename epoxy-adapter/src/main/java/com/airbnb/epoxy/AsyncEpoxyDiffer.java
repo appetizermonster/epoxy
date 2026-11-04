@@ -2,6 +2,7 @@ package com.airbnb.epoxy;
 
 import android.os.Handler;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -151,10 +152,51 @@ class AsyncEpoxyDiffer {
     executor.execute(new Runnable() {
       @Override
       public void run() {
+        if (!shareAnyId(previousList, newList)) {
+          onRunCompleted(runGeneration, newList, DiffResult.replaced(previousList, newList));
+          return;
+        }
         DiffUtil.DiffResult result = DiffUtil.calculateDiff(wrappedCallback);
         onRunCompleted(runGeneration, newList, DiffResult.diff(previousList, newList, result));
       }
     });
+  }
+
+  /**
+   * Returns false only when no model id appears in both lists. DiffUtil would then report every
+   * previous model as removed and every new model as inserted, but its Myers search costs roughly
+   * the square of the number of changes to reach that answer: replacing a single placeholder model
+   * with 20,000 models took over two seconds on an emulator release build. Removing and inserting
+   * everything is a valid update for any item callback, so a false result never breaks the adapter;
+   * at worst items that the callback would treat as the same lose their change animation.
+   * <p>
+   * Both lists must be non empty.
+   */
+  static boolean shareAnyId(
+      @NonNull List<? extends EpoxyModel<?>> first,
+      @NonNull List<? extends EpoxyModel<?>> second
+  ) {
+    // Ordinary updates usually keep the first or last model (a header, a footer), which settles it
+    // without allocating.
+    if (first.get(0).id() == second.get(0).id()
+        || first.get(first.size() - 1).id() == second.get(second.size() - 1).id()) {
+      return true;
+    }
+
+    // Sorted primitive ids avoid boxing tens of thousands of Longs into a HashSet.
+    List<? extends EpoxyModel<?>> smaller = first.size() <= second.size() ? first : second;
+    List<? extends EpoxyModel<?>> larger = smaller == first ? second : first;
+    long[] smallerIds = new long[smaller.size()];
+    for (int i = 0; i < smallerIds.length; i++) {
+      smallerIds[i] = smaller.get(i).id();
+    }
+    Arrays.sort(smallerIds);
+    for (int i = 0; i < larger.size(); i++) {
+      if (Arrays.binarySearch(smallerIds, larger.get(i).id()) >= 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void onRunCompleted(
