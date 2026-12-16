@@ -24,8 +24,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
- * When the previous and new models share no ids, AsyncEpoxyDiffer skips DiffUtil and replaces
- * every item instead.
+ * When the previous and new models share no ids, AsyncEpoxyDiffer reports that every item was
+ * replaced.
  */
 @RunWith(RobolectricTestRunner.class)
 public class DisjointIdsDiffTest {
@@ -61,6 +61,7 @@ public class DisjointIdsDiffTest {
     build(1, 2, 3, 4, 5);
 
     // Then
+    assertNull(lastResult.idDiffResult);
     assertNull(lastResult.differResult);
     assertTrue(lastResult.replacedAll);
     InOrder inOrder = inOrder(observer);
@@ -97,7 +98,7 @@ public class DisjointIdsDiffTest {
     build(10, 2, 30);
 
     // Then
-    assertNotNull(lastResult.differResult);
+    assertNotNull(lastResult.idDiffResult);
     assertFalse(lastResult.replacedAll);
     assertEquals(models, controller.getAdapter().getCurrentModels());
   }
@@ -111,18 +112,37 @@ public class DisjointIdsDiffTest {
     build(1, 3, 4);
 
     // Then
-    assertNotNull(lastResult.differResult);
+    assertNotNull(lastResult.idDiffResult);
+    assertFalse(lastResult.replacedAll);
     assertEquals(models, controller.getAdapter().getCurrentModels());
   }
 
   @Test
-  public void shareAnyIdChecksEveryPositionInBothDirections() {
-    assertTrue(AsyncEpoxyDiffer.shareAnyId(modelsOf(1, 2, 3), modelsOf(1, 5, 6)));
-    assertTrue(AsyncEpoxyDiffer.shareAnyId(modelsOf(1, 2, 3), modelsOf(4, 5, 3)));
-    assertTrue(AsyncEpoxyDiffer.shareAnyId(modelsOf(1, 2, 3), modelsOf(4, 2, 6, 7, 8)));
-    assertTrue(AsyncEpoxyDiffer.shareAnyId(modelsOf(4, 5, 6, 7, 2), modelsOf(1, 2, 3)));
-    assertFalse(AsyncEpoxyDiffer.shareAnyId(modelsOf(1, 2, 3), modelsOf(4, 5, 6, 7)));
-    assertFalse(AsyncEpoxyDiffer.shareAnyId(modelsOf(9), modelsOf(1, 2, 3)));
+  public void diffsWhenOnlyTheLastIdIsKept() {
+    // Given
+    build(1, 2, 3);
+
+    // When
+    build(4, 5, 3);
+
+    // Then
+    assertNotNull(lastResult.idDiffResult);
+    assertFalse(lastResult.replacedAll);
+    assertEquals(models, controller.getAdapter().getCurrentModels());
+  }
+
+  @Test
+  public void diffsWhenASharedIdIsOnlyInTheMiddleOfTheLongerList() {
+    // Given
+    build(4, 5, 6, 7, 2);
+
+    // When
+    build(1, 2, 3);
+
+    // Then
+    assertNotNull(lastResult.idDiffResult);
+    assertFalse(lastResult.replacedAll);
+    assertEquals(models, controller.getAdapter().getCurrentModels());
   }
 
   private void build(long... ids) {

@@ -2,7 +2,6 @@ package com.airbnb.epoxy;
 
 import android.os.Handler;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -166,56 +165,36 @@ class AsyncEpoxyDiffer {
       return;
     }
 
-    final DiffCallback wrappedCallback = new DiffCallback(previousList, newList, diffCallback);
-
     executor.execute(new Runnable() {
       @Override
       public void run() {
-        if (!shareAnyId(previousList, newList)) {
-          onRunCompleted(runGeneration, newList, DiffResult.replaced(previousList, newList));
-          return;
-        }
-        DiffUtil.DiffResult result = DiffUtil.calculateDiff(wrappedCallback);
-        onRunCompleted(runGeneration, newList, DiffResult.diff(previousList, newList, result));
+        onRunCompleted(runGeneration, newList, diff(previousList, newList));
       }
     });
   }
 
   /**
-   * Returns false only when no model id appears in both lists. DiffUtil would then report every
-   * previous model as removed and every new model as inserted, but its Myers search costs roughly
-   * the square of the number of changes to reach that answer: replacing a single placeholder model
-   * with 20,000 models took over two seconds on an emulator release build. Removing and inserting
-   * everything is a valid update for any item callback, so a false result never breaks the adapter;
-   * at worst items that the callback would treat as the same lose their change animation.
+   * Diffs two non empty lists by model id, which is linear in the list size. DiffUtil's Myers
+   * search costs roughly (list size x number of added and removed models): filtering 20,000 models
+   * down to a few hundred, or replacing a single placeholder model with 20,000 models, took from
+   * hundreds of milliseconds to seconds.
    * <p>
-   * Both lists must be non empty.
+   * DiffUtil is still used when an id appears twice, because ids are then not a key. That keeps the
+   * behavior of such lists exactly as it was.
    */
-  static boolean shareAnyId(
-      @NonNull List<? extends EpoxyModel<?>> first,
-      @NonNull List<? extends EpoxyModel<?>> second
+  private DiffResult diff(
+      @NonNull List<? extends EpoxyModel<?>> previousList,
+      @NonNull List<? extends EpoxyModel<?>> newList
   ) {
-    // Ordinary updates usually keep the first or last model (a header, a footer), which settles it
-    // without allocating.
-    if (first.get(0).id() == second.get(0).id()
-        || first.get(first.size() - 1).id() == second.get(second.size() - 1).id()) {
-      return true;
+    IdDiffResult idDiffResult = IdDiffer.calculate(previousList, newList, diffCallback);
+    if (idDiffResult == null) {
+      DiffCallback wrappedCallback = new DiffCallback(previousList, newList, diffCallback);
+      return DiffResult.diff(previousList, newList, DiffUtil.calculateDiff(wrappedCallback));
     }
-
-    // Sorted primitive ids avoid boxing tens of thousands of Longs into a HashSet.
-    List<? extends EpoxyModel<?>> smaller = first.size() <= second.size() ? first : second;
-    List<? extends EpoxyModel<?>> larger = smaller == first ? second : first;
-    long[] smallerIds = new long[smaller.size()];
-    for (int i = 0; i < smallerIds.length; i++) {
-      smallerIds[i] = smaller.get(i).id();
+    if (idDiffResult.sharesNoModel()) {
+      return DiffResult.replaced(previousList, newList);
     }
-    Arrays.sort(smallerIds);
-    for (int i = 0; i < larger.size(); i++) {
-      if (Arrays.binarySearch(smallerIds, larger.get(i).id()) >= 0) {
-        return true;
-      }
-    }
-    return false;
+    return DiffResult.idDiff(previousList, newList, idDiffResult);
   }
 
   private void onRunCompleted(

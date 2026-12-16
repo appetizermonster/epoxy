@@ -69,6 +69,7 @@ public class ReplaceAllInsteadOfDiffingTest {
     build(true, 3, 1, 2);
 
     // Then
+    assertNull(lastResult.idDiffResult);
     assertNull(lastResult.differResult);
     assertTrue(lastResult.replacedAll);
     InOrder inOrder = inOrder(observer);
@@ -89,7 +90,7 @@ public class ReplaceAllInsteadOfDiffingTest {
     build(false, 3, 2, 1);
 
     // Then: it is diffed as usual.
-    assertNotNull(lastResult.differResult);
+    assertNotNull(lastResult.idDiffResult);
     assertFalse(lastResult.replacedAll);
     verify(observer, never()).onItemRangeRemoved(0, 3);
     verify(observer, never()).onItemRangeInserted(anyInt(), anyInt());

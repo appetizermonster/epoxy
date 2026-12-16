@@ -18,10 +18,16 @@ public class DiffResult {
   @NonNull final List<? extends EpoxyModel<?>> newModels;
 
   /**
-   * If this is non null it means the full differ ran and the result is contained
-   * in this object. If it is null, it means that either the old list or the new list was empty, or
-   * every item was replaced ({@link #replacedAll}), so we can simply add all, clear all, or
-   * replace all items and skipped running the full diffing.
+   * If this is non null it means the lists were diffed by model id and the result is contained in
+   * this object. If this and {@link #differResult} are both null, it means that either the old
+   * list or the new list was empty, or every item was replaced ({@link #replacedAll}), so we can
+   * simply add all, clear all, or replace all items and skipped diffing.
+   */
+  @Nullable final IdDiffResult idDiffResult;
+
+  /**
+   * Non null only when DiffUtil ran instead of the id differ, which happens when a model id
+   * appears twice. See {@link IdDiffer}.
    */
   @Nullable final DiffUtil.DiffResult differResult;
 
@@ -38,19 +44,19 @@ public class DiffResult {
     if (models == null) {
       models = Collections.emptyList();
     }
-    return new DiffResult(models, models, null, false);
+    return new DiffResult(models, models, null, null, false);
   }
 
   /** The previous list was empty and the given non empty list was inserted. */
   static DiffResult inserted(@NonNull List<? extends EpoxyModel<?>> newModels) {
     //noinspection unchecked
-    return new DiffResult(Collections.EMPTY_LIST, newModels, null, false);
+    return new DiffResult(Collections.EMPTY_LIST, newModels, null, null, false);
   }
 
   /** The previous list was non empty and the new list is empty. */
   static DiffResult clear(@NonNull List<? extends EpoxyModel<?>> previousModels) {
     //noinspection unchecked
-    return new DiffResult(previousModels, Collections.EMPTY_LIST, null, false);
+    return new DiffResult(previousModels, Collections.EMPTY_LIST, null, null, false);
   }
 
   /**
@@ -61,29 +67,43 @@ public class DiffResult {
       @NonNull List<? extends EpoxyModel<?>> previousModels,
       @NonNull List<? extends EpoxyModel<?>> newModels
   ) {
-    return new DiffResult(previousModels, newModels, null, true);
+    return new DiffResult(previousModels, newModels, null, null, true);
   }
 
   /**
-   * The previous and new models are both non empty and a full differ pass was run on them.
+   * The previous and new models are both non empty and were diffed by model id.
    * There may be no changes, however.
+   */
+  static DiffResult idDiff(
+      @NonNull List<? extends EpoxyModel<?>> previousModels,
+      @NonNull List<? extends EpoxyModel<?>> newModels,
+      @NonNull IdDiffResult idDiffResult
+  ) {
+    return new DiffResult(previousModels, newModels, idDiffResult, null, false);
+  }
+
+  /**
+   * The previous and new models are both non empty and DiffUtil was run on them because a model
+   * id appears twice. There may be no changes, however.
    */
   static DiffResult diff(
       @NonNull List<? extends EpoxyModel<?>> previousModels,
       @NonNull List<? extends EpoxyModel<?>> newModels,
       @NonNull DiffUtil.DiffResult differResult
   ) {
-    return new DiffResult(previousModels, newModels, differResult, false);
+    return new DiffResult(previousModels, newModels, null, differResult, false);
   }
 
   private DiffResult(
       @NonNull List<? extends EpoxyModel<?>> previousModels,
       @NonNull List<? extends EpoxyModel<?>> newModels,
+      @Nullable IdDiffResult idDiffResult,
       @Nullable DiffUtil.DiffResult differResult,
       boolean replacedAll
   ) {
     this.previousModels = previousModels;
     this.newModels = newModels;
+    this.idDiffResult = idDiffResult;
     this.differResult = differResult;
     this.replacedAll = replacedAll;
   }
@@ -93,7 +113,9 @@ public class DiffResult {
   }
 
   public void dispatchTo(ListUpdateCallback callback) {
-    if (differResult != null) {
+    if (idDiffResult != null) {
+      idDiffResult.dispatchUpdatesTo(callback);
+    } else if (differResult != null) {
       differResult.dispatchUpdatesTo(callback);
     } else if (replacedAll) {
       callback.onRemoved(0, previousModels.size());
