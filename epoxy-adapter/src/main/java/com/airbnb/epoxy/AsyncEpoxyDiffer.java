@@ -2,6 +2,7 @@ package com.airbnb.epoxy;
 
 import android.os.Handler;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -179,8 +180,7 @@ class AsyncEpoxyDiffer {
    * down to a few hundred, or replacing a single placeholder model with 20,000 models, took from
    * hundreds of milliseconds to seconds.
    * <p>
-   * DiffUtil is still used when an id appears twice, because ids are then not a key. That keeps the
-   * behavior of such lists exactly as it was.
+   * If the id differ detects a duplicate, we only need DiffUtil when the lists share an id.
    */
   private DiffResult diff(
       @NonNull List<? extends EpoxyModel<?>> previousList,
@@ -188,6 +188,10 @@ class AsyncEpoxyDiffer {
   ) {
     IdDiffResult idDiffResult = IdDiffer.calculate(previousList, newList, diffCallback);
     if (idDiffResult == null) {
+      // A duplicate can stop the id differ before it checks whether any model is shared.
+      if (!shareAnyId(previousList, newList)) {
+        return DiffResult.replaced(previousList, newList);
+      }
       DiffCallback wrappedCallback = new DiffCallback(previousList, newList, diffCallback);
       return DiffResult.diff(previousList, newList, DiffUtil.calculateDiff(wrappedCallback));
     }
@@ -195,6 +199,32 @@ class AsyncEpoxyDiffer {
       return DiffResult.replaced(previousList, newList);
     }
     return DiffResult.idDiff(previousList, newList, idDiffResult);
+  }
+
+  private static boolean shareAnyId(
+      @NonNull List<? extends EpoxyModel<?>> first,
+      @NonNull List<? extends EpoxyModel<?>> second
+  ) {
+    // A shared header or footer settles this without allocating.
+    if (first.get(0).id() == second.get(0).id()
+        || first.get(first.size() - 1).id() == second.get(second.size() - 1).id()) {
+      return true;
+    }
+
+    // Sorted primitive ids avoid boxing tens of thousands of Longs into a HashSet.
+    List<? extends EpoxyModel<?>> smaller = first.size() <= second.size() ? first : second;
+    List<? extends EpoxyModel<?>> larger = smaller == first ? second : first;
+    long[] smallerIds = new long[smaller.size()];
+    for (int i = 0; i < smallerIds.length; i++) {
+      smallerIds[i] = smaller.get(i).id();
+    }
+    Arrays.sort(smallerIds);
+    for (int i = 0; i < larger.size(); i++) {
+      if (Arrays.binarySearch(smallerIds, larger.get(i).id()) >= 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void onRunCompleted(

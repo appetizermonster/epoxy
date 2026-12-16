@@ -28,8 +28,8 @@ final class IdDiffer {
   /**
    * @param callback Its areItemsTheSame must be id equality, which is what
    *                 {@link EpoxyControllerAdapter} uses.
-   * @return null if an id appears twice among the models that did not keep their place. Ids are
-   * then not a key, and the caller must fall back to DiffUtil.
+   * @return null if a duplicate id is detected in the window. The caller can replace all models
+   * if the lists share no ids, or fall back to DiffUtil otherwise.
    */
   @Nullable
   static IdDiffResult calculate(

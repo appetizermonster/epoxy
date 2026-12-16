@@ -73,6 +73,45 @@ public class DisjointIdsDiffTest {
   }
 
   @Test
+  public void skipsDiffUtilWhenTheSmallerListHasDuplicateIdsAndNoIdIsShared() {
+    // Given
+    build(77, 77);
+
+    // When: the smaller list is first the old list, then the new list.
+    build(1, 2, 3, 4);
+    DiffResult expanded = lastResult;
+    build(77, 77);
+
+    // Then
+    assertTrue(expanded.replacedAll);
+    assertNull(expanded.differResult);
+    assertTrue(lastResult.replacedAll);
+    assertNull(lastResult.differResult);
+    InOrder inOrder = inOrder(observer);
+    inOrder.verify(observer).onItemRangeInserted(0, 2);
+    inOrder.verify(observer).onItemRangeRemoved(0, 2);
+    inOrder.verify(observer).onItemRangeInserted(0, 4);
+    inOrder.verify(observer).onItemRangeRemoved(0, 4);
+    inOrder.verify(observer).onItemRangeInserted(0, 2);
+    verifyNoMoreInteractions(observer);
+    assertEquals(models, controller.getAdapter().getCurrentModels());
+  }
+
+  @Test
+  public void fallsBackToDiffUtilWhenAnIdAfterTheDuplicateIsShared() {
+    // Given
+    build(77, 77, 42);
+
+    // When
+    build(1, 42, 3, 4);
+
+    // Then
+    assertFalse(lastResult.replacedAll);
+    assertNotNull(lastResult.differResult);
+    assertEquals(models, controller.getAdapter().getCurrentModels());
+  }
+
+  @Test
   public void replacingOneModelWithManyKeepsTheAdapterCorrect() {
     // Given
     build(-1);
